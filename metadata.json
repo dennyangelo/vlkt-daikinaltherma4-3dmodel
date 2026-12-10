@@ -1,0 +1,8 @@
+{
+  "name": "Daikin Althema 4",
+  "description": "Interactief 3D-model van de matzwarte Daikin Althema 4",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
