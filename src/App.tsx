@@ -19,7 +19,7 @@ export default function App() {
   const [airflowLevel, setAirflowLevel] = useState<AirflowVisibilityPreset>('normaal');
   const [liveRpm, setLiveRpm] = useState<number>(620);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('cinema');
-  const [cinemaShot, setCinemaShot] = useState<CinematicShotId | null>('hero-left');
+  const [cinemaShot, setCinemaShot] = useState<CinematicShotId | null>('low-hero');
   const [cameraPresetSeq, setCameraPresetSeq] = useState<number>(0);
   const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
   const [cabinetColor, setCabinetColor] = useState<string>(CABINET_COLOR_PRESETS[0].hex);

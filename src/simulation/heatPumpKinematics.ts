@@ -74,17 +74,17 @@ export interface CabinetColorPreset {
 }
 
 /**
- * Authentic Daikin Altherma 4 exterior cabinet finishes:
- * - Zwart (default): True deep matte charcoal-black housing & black front grille, with silver rear/left coil fins
- * - Diepzwart: Pitch-black architectural stealth finish
- * - Antraciet: Dark gunmetal graphite
- * - Zilver: Brushed satin aluminum cabinet
+ * Authentic Daikin Altherma 4 exterior cabinet finishes (front louver grille & interior stay deep black):
+ * - IJzergrijs (default): Authentic metallic gunmetal/iron outer frame, top cap & side panels + deep black front grille
+ * - Antraciet: Darker graphite metallic frame
+ * - Zwart: Full obsidian-black metallic frame
+ * - Zilver: Brushed satin silver-aluminum frame
  */
 export const CABINET_COLOR_PRESETS: CabinetColorPreset[] = [
+  { id: 'ijzergrijs', label: 'IJzergrijs', hex: '#454a54' },
+  { id: 'antraciet', label: 'Antraciet', hex: '#262a33' },
   { id: 'zwart', label: 'Zwart', hex: '#0b0d11' },
-  { id: 'diepzwart', label: 'Diepzwart', hex: '#050608' },
-  { id: 'antraciet', label: 'Antraciet', hex: '#22262e' },
-  { id: 'zilver', label: 'Zilver', hex: '#888f9b' },
+  { id: 'zilver', label: 'Zilver', hex: '#8b93a0' },
 ];
 
 export interface CabinetFinishPalette {
@@ -223,69 +223,80 @@ function lerpHexColor(hexA: string, hexB: string, tRaw: number): string {
 }
 
 /**
- * Computes physically accurate matte black / dark-powder-coated PBR finish parameters:
- * - Default Black / Deep Black uses true obsidian albedo, low dielectric specularIntensity,
- *   zero clearcoat glare, and restrained envMapIntensity so reflections NEVER wash black out into grey.
- * - Front bezel matches the deep black front aesthetic; ONLY the rear/left curved evaporator fins stay silver.
+ * Computes physically accurate metallic powder-coated PBR finish parameters:
+ * - Default Altherma 4 uses authentic metallic gunmetal/iron-grey outer frame, top cap & side panels (#454a54)
+ *   contrasted crisply against the deep black front louver grille (#06080b) and matte black plastic fan bay.
+ * - High metalness (~0.74), organic satin roughness breakup, clearcoat bevel sheen, and high-contrast
+ *   dark studio reflections make the outer frame read as real painted/anodized iron metal.
  */
 export function computeCabinetFinishPalette(hexRaw: string): CabinetFinishPalette {
-  const inputHex = normalizeHexColor(hexRaw, '#0b0d11');
+  const inputHex = normalizeHexColor(hexRaw, '#454a54');
   const lum = computeColorLuminance(inputHex);
   const isLight = lum > 0.52;
   const isDeepDark = lum < 0.14;
 
-  const casingHex = isLight ? scaleHexBrightness(inputHex, 0.8) : inputHex;
-  const topCapHex = isLight ? scaleHexBrightness(inputHex, 0.86) : inputHex;
-  const frameLipHex = isLight ? scaleHexBrightness(inputHex, 0.88) : scaleHexBrightness(inputHex, 0.88);
+  const casingHex = isLight ? scaleHexBrightness(inputHex, 0.84) : inputHex;
+  const topCapHex = isLight
+    ? scaleHexBrightness(inputHex, 0.9)
+    : isDeepDark
+      ? scaleHexBrightness(inputHex, 1.06, 2)
+      : scaleHexBrightness(inputHex, 1.08, 4);
+  const frameLipHex = isLight
+    ? scaleHexBrightness(inputHex, 0.92)
+    : isDeepDark
+      ? scaleHexBrightness(inputHex, 1.12, 3)
+      : scaleHexBrightness(inputHex, 1.12, 5);
 
   return {
     casingHex,
     topCapHex,
     frameLipHex,
-    grilleHex: '#050608',
+    grilleHex: '#06080b',
     isLight,
-    metalness: isDeepDark ? 0.05 : isLight ? 0.42 : 0.14,
-    roughness: isDeepDark ? 0.66 : isLight ? 0.38 : 0.54,
-    clearcoat: isDeepDark ? 0.0 : isLight ? 0.1 : 0.02,
-    clearcoatRoughness: 0.58,
-    specularIntensity: isDeepDark ? 0.32 : isLight ? 0.65 : 0.45,
-    envMapIntensity: isDeepDark ? 0.12 : isLight ? 0.44 : 0.22,
+    metalness: isDeepDark ? 0.68 : isLight ? 0.82 : 0.74,
+    roughness: isDeepDark ? 0.44 : isLight ? 0.34 : 0.36,
+    clearcoat: isDeepDark ? 0.34 : isLight ? 0.22 : 0.26,
+    clearcoatRoughness: isDeepDark ? 0.26 : 0.25,
+    specularIntensity: isDeepDark ? 0.9 : 0.94,
+    envMapIntensity: isDeepDark ? 1.25 : isLight ? 1.15 : 1.24,
   };
 }
 
 /**
- * Calibrates the studio lighting rig with TRUE grazing overhead & rear-side rim lighting
- * (ZERO flat front-flood behind the camera!) so deep matte black surfaces stay rich obsidian black
- * with crisp sculptural edge highlights rather than washed-out CG grey.
+ * Calibrates the studio lighting rig with high-contrast overhead-grazing key light, crisp architectural
+ * rim lights, and dual studio softbox strips (ZERO flat camera-side flood on dark & iron-grey frames)
+ * so the metallic iron outer shell gleams naturally while the black front grille stays deep & rich.
  */
 export function computeStudioLightingForCabinet(
   hexRaw: string,
   lightIntensityRaw = 1.0,
 ): StudioLightingRig {
   const lum = computeColorLuminance(hexRaw);
-  const t = smoothstep(0.06, 0.62, lum);
+  const t = smoothstep(0.08, 0.65, lum);
   const mix = (a: number, b: number) => a + (b - a) * t;
   const scale = clamp(lightIntensityRaw, 0.35, 2.0);
+  const frontFillMix = smoothstep(0.38, 0.68, lum);
 
   return {
-    exposure: mix(1.0, 0.94) * (0.86 + 0.14 * scale),
-    hemiIntensity: mix(0.11, 0.2) * scale,
-    hemiSkyHex: lerpHexColor('#7c92b4', '#ced9ea', t),
-    hemiGroundHex: lerpHexColor('#08090d', '#151820', t),
-    // Overhead-grazing key light (z = 0.35, NOT in front of the cabinet!) carves top bevels & louver tops cleanly
-    keyIntensity: mix(1.85, 1.15) * scale,
-    keyColorHex: lerpHexColor('#eef3ff', '#fcfaf6', t),
-    keyPos: [1.8, 6.4, 0.35],
-    // Crisp left-rear rim highlights curved silver aluminum coil fins & left silhouette edge
-    rimIntensity: mix(2.45, 1.2) * scale,
-    rimColorHex: lerpHexColor('#c4dbff', '#d0dff4', t),
-    // Right-rear architectural kicker separates matte-black right side panel off dark background
-    rightKickerIntensity: mix(1.75, 0.9) * scale,
-    rightKickerColorHex: lerpHexColor('#dce9ff', '#e8f0fa', t),
-    // ZERO flat frontal light behind the camera on black units (eliminates fake grey shading!)
-    frontFillIntensity: mix(0.0, 0.16) * scale,
-    softboxIntensity: mix(0.9, 0.55) * scale,
-    warmGlowScale: mix(1.05, 0.72),
+    exposure: mix(1.06, 0.96) * (0.86 + 0.14 * scale),
+    hemiIntensity: mix(0.12, 0.22) * scale,
+    hemiSkyHex: lerpHexColor('#849ec2', '#d2ddf0', t),
+    hemiGroundHex: lerpHexColor('#050609', '#141820', t),
+    // Sculptural 3/4 overhead-right studio key light (56° elevation) casts crisp real shadows from louvers,
+    // square inham ledges, DAIKIN badge & rotor blades across the recessed dark plastic bay!
+    keyIntensity: mix(2.55, 1.45) * scale,
+    keyColorHex: lerpHexColor('#f3f7ff', '#fcfaf6', t),
+    keyPos: [2.7, 5.1, 2.15],
+    // Crisp left-rear rim highlights curved silver aluminum coil fins & left metallic pillar
+    rimIntensity: mix(2.85, 1.35) * scale,
+    rimColorHex: lerpHexColor('#c8dfff', '#d4e2f6', t),
+    // Right-rear architectural kicker sweeps metallic light gradient across the right side panel
+    rightKickerIntensity: mix(2.2, 1.05) * scale,
+    rightKickerColorHex: lerpHexColor('#e2eeff', '#ecf2fc', t),
+    // ZERO flat frontal light behind the camera on dark & gunmetal-iron finishes (keeps front grille deep black!)
+    frontFillIntensity: frontFillMix * 0.16 * scale,
+    softboxIntensity: mix(2.15, 1.15) * scale,
+    warmGlowScale: mix(1.05, 0.78),
   };
 }
 
@@ -408,13 +419,15 @@ export interface IdleCameraPose {
 }
 
 export type CinematicShotId =
-  | 'hero-left'
-  | 'fan-detail'
-  | 'front-sweep'
-  | 'right-quarter';
+  | 'low-hero'
+  | 'fan-macro'
+  | 'inham-parallax'
+  | 'front-catalog'
+  | 'right-architect'
+  | 'coil-sweep';
 
 export interface CinematicFrame {
-  shotIndex: 0 | 1 | 2 | 3;
+  shotIndex: 0 | 1 | 2 | 3 | 4 | 5;
   shotId: CinematicShotId;
   shotProgress: number;
   position: Vec3Tuple;
@@ -424,7 +437,7 @@ export interface CinematicFrame {
   cutFadeBlack: number;
 }
 
-export const CINEMA_LOOP_DURATION_SEC = 36;
+export const CINEMA_LOOP_DURATION_SEC = 48;
 
 interface CinemaKeyframe {
   pos: Vec3Tuple;
@@ -446,8 +459,14 @@ function catmullRomScalar(p0: number, p1: number, p2: number, p3: number, t: num
 }
 
 /**
- * Continuous, glacially smooth 36-second architectural landing-page camera loop (zero hard cuts)
- * orbiting the freestanding Daikin Altherma 4 outdoor unit.
+ * Film-grade 48-second commercial cinematography reel (6 seamlessly connected architectural shots):
+ * Flows along a natural studio motion-control arc with zero rushed cross-pans:
+ *   0: Low-angle heroic front-left establishing shot ->
+ *   1: Sweeping left-flank curved brushed-aluminum evaporator coil reveal ->
+ *   2: Dramatic telephoto push-in onto recessed square fan bay, 3-notched rotor hub & DAIKIN badge ->
+ *   3: Low oblique parallax glide across louver planes showcasing the 4cm stepped square inham & shadows ->
+ *   4: Elevated front-right 3/4 metallic showcase (clean multi-panel right side & stamped top cap) ->
+ *   5: Symmetrical architectural wide front pull-back looping seamlessly back to shot 0.
  */
 export function computeCinematicSequenceFrame(elapsedSec: number): CinematicFrame {
   const safeT =
@@ -457,49 +476,69 @@ export function computeCinematicSequenceFrame(elapsedSec: number): CinematicFram
   const centerY = HP_DIMS.cabinetCenterY - 0.04;
 
   const keyframes: CinemaKeyframe[] = [
+    // 0: Low-angle heroic front-left establishing shot (grounded black feet + iron frame + swirling orange jet)
     {
-      pos: { x: -3.15, y: 1.52, z: 4.55 },
-      target: { x: -0.08, y: centerY, z: 0.25 },
+      pos: { x: -3.25, y: 1.04, z: 4.35 },
+      target: { x: -0.06, y: centerY - 0.06, z: 0.28 },
       fov: 33.5,
-      rollRad: -0.004,
-    },
-    {
-      pos: { x: -2.05, y: 1.24, z: 3.45 },
-      target: { x: HP_DIMS.fanCenterX * 0.65, y: HP_DIMS.fanCenterY + 0.04, z: 0.42 },
-      fov: 32.0,
       rollRad: -0.005,
     },
+    // 1: Sweeping left-flank reveal catching the rounded metallic corner pillar & brushed silver evaporator coil
     {
-      pos: { x: 0.15, y: 1.38, z: 5.1 },
-      target: { x: 0.0, y: centerY, z: 0.22 },
-      fov: 33.8,
+      pos: { x: -3.85, y: 1.56, z: 2.95 },
+      target: { x: -0.14, y: centerY + 0.02, z: 0.12 },
+      fov: 32.0,
+      rollRad: -0.006,
+    },
+    // 2: Dramatic telephoto push-in onto the recessed square fan bay, 3-notched rotor hub & molded DAIKIN badge
+    {
+      pos: { x: -1.48, y: 1.28, z: 2.72 },
+      target: { x: HP_DIMS.fanCenterX + 0.08, y: HP_DIMS.fanCenterY + 0.08, z: 0.36 },
+      fov: 27.5,
+      rollRad: -0.004,
+    },
+    // 3: Low oblique parallax glide across the louver planes showing the stepped 3D square inham & crisp shadows
+    {
+      pos: { x: 0.55, y: 1.08, z: 3.12 },
+      target: { x: -0.16, y: centerY + 0.04, z: 0.38 },
+      fov: 29.8,
       rollRad: 0.002,
     },
+    // 4: Elevated front-right 3/4 metallic showcase (clean multi-panel right compressor side & stamped top cap)
     {
-      pos: { x: 3.25, y: 1.62, z: 4.45 },
-      target: { x: 0.05, y: centerY, z: 0.22 },
-      fov: 33.0,
-      rollRad: 0.005,
+      pos: { x: 3.05, y: 1.82, z: 3.95 },
+      target: { x: 0.1, y: centerY - 0.02, z: 0.14 },
+      fov: 31.8,
+      rollRad: 0.006,
+    },
+    // 5: Architectural front elevation pull-back (catalog symmetry & warm airflow cone)
+    {
+      pos: { x: 0.16, y: 1.44, z: 5.08 },
+      target: { x: 0.0, y: centerY, z: 0.22 },
+      fov: 34.2,
+      rollRad: 0.002,
     },
   ];
 
   const count = keyframes.length;
   const scaled = normalized * count;
   const segIdx = Math.floor(scaled) % count;
-  const u = scaled - Math.floor(scaled);
+  const rawU = scaled - Math.floor(scaled);
+  // Subtle filmic pace modulation (lingers slightly at keyframe hero holds, glides smoothly through transitions)
+  const u = rawU - (0.075 * Math.sin(rawU * Math.PI * 2)) / (Math.PI * 2);
 
   const k0 = keyframes[(segIdx - 1 + count) % count];
   const k1 = keyframes[segIdx];
   const k2 = keyframes[(segIdx + 1) % count];
   const k3 = keyframes[(segIdx + 2) % count];
 
-  const breathX = Math.sin(normalized * Math.PI * 4) * 0.016;
-  const breathY = Math.cos(normalized * Math.PI * 2) * 0.012;
+  const breathX = Math.sin(normalized * Math.PI * 6) * 0.014;
+  const breathY = Math.cos(normalized * Math.PI * 4) * 0.01;
 
   const position: Vec3Tuple = {
     x: catmullRomScalar(k0.pos.x, k1.pos.x, k2.pos.x, k3.pos.x, u) + breathX,
-    y: catmullRomScalar(k0.pos.y, k1.pos.y, k2.pos.y, k3.pos.y, u) + breathY,
-    z: Math.max(2.6, catmullRomScalar(k0.pos.z, k1.pos.z, k2.pos.z, k3.pos.z, u)),
+    y: Math.max(0.78, catmullRomScalar(k0.pos.y, k1.pos.y, k2.pos.y, k3.pos.y, u) + breathY),
+    z: Math.max(2.58, catmullRomScalar(k0.pos.z, k1.pos.z, k2.pos.z, k3.pos.z, u)),
   };
 
   const target: Vec3Tuple = {
@@ -508,15 +547,22 @@ export function computeCinematicSequenceFrame(elapsedSec: number): CinematicFram
     z: catmullRomScalar(k0.target.z, k1.target.z, k2.target.z, k3.target.z, u),
   };
 
-  const fov = clamp(catmullRomScalar(k0.fov, k1.fov, k2.fov, k3.fov, u), 30, 36);
-  const rollRad = clamp(catmullRomScalar(k0.rollRad, k1.rollRad, k2.rollRad, k3.rollRad, u), -0.012, 0.012);
+  const fov = clamp(catmullRomScalar(k0.fov, k1.fov, k2.fov, k3.fov, u), 26.5, 35.5);
+  const rollRad = clamp(catmullRomScalar(k0.rollRad, k1.rollRad, k2.rollRad, k3.rollRad, u), -0.01, 0.01);
 
-  const shotIds: CinematicShotId[] = ['hero-left', 'fan-detail', 'front-sweep', 'right-quarter'];
+  const shotIds: CinematicShotId[] = [
+    'low-hero',
+    'coil-sweep',
+    'fan-macro',
+    'inham-parallax',
+    'right-architect',
+    'front-catalog',
+  ];
 
   return {
-    shotIndex: segIdx as 0 | 1 | 2 | 3,
+    shotIndex: segIdx as 0 | 1 | 2 | 3 | 4 | 5,
     shotId: shotIds[segIdx],
-    shotProgress: u,
+    shotProgress: rawU,
     position,
     target,
     fov,

@@ -49,6 +49,7 @@ interface StudioRigHandles {
   rightKickerLight: THREE.DirectionalLight;
   frontFillLight: THREE.DirectionalLight;
   softboxLight: THREE.RectAreaLight | null;
+  sideStripLight: THREE.RectAreaLight | null;
   shadowCatcherMat: THREE.ShadowMaterial;
   shadowCatcherMesh: THREE.Mesh;
   setWarmLightScale: (scale: number) => void;
@@ -76,6 +77,10 @@ function applyStudioLightingToRig(
   if (rig.softboxLight) {
     rig.softboxLight.intensity = cfg.softboxIntensity;
     rig.softboxLight.color.set(cfg.keyColorHex);
+  }
+  if (rig.sideStripLight) {
+    rig.sideStripLight.intensity = cfg.softboxIntensity * 0.82;
+    rig.sideStripLight.color.set(cfg.rightKickerColorHex);
   }
 
   const shadowAmt = Math.max(0, Math.min(1, studioLight.shadowStrength));
@@ -309,11 +314,58 @@ export function HeatPumpViewport({
     scene.background = new THREE.Color(bgHex);
     scene.fog = new THREE.Fog(bgHex, 10.5, 24);
 
-    // Mandatory procedural studio environment map on every device
+    // Mandatory procedural studio environment map customized into a HIGH-CONTRAST DARK STUDIO
+    // (obsidian walls keep black metal truly deep black, while bright linear lightbanks create gleaming metallic sweeps!)
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
-    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    const envExtras: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
+    roomEnv.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        const mat = mesh.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
+        if ('emissive' in mat && mat.emissive && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.5) {
+          mat.emissiveIntensity *= 0.42;
+        } else if ('color' in mat && mat.color) {
+          // Darken default white RoomEnvironment walls to obsidian so black steel never reflects milky grey!
+          mat.color.setHex(0x06080d);
+        }
+      }
+    });
+
+    const addStudioStrip = (
+      w: number,
+      h: number,
+      pos: [number, number, number],
+      look: [number, number, number],
+      rgb: [number, number, number],
+    ) => {
+      const geo = new THREE.PlaneGeometry(w, h);
+      const mat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(rgb[0], rgb[1], rgb[2]),
+        side: THREE.DoubleSide,
+      });
+      const strip = new THREE.Mesh(geo, mat);
+      strip.position.set(...pos);
+      strip.lookAt(...look);
+      roomEnv.add(strip);
+      envExtras.push({ geo, mat });
+    };
+
+    // 1. Overhead linear automotive softbox — sweeps liquid metallic highlight across top cap & louver edges
+    addStudioStrip(11.5, 2.2, [0.5, 9.2, 1.8], [0, 0, 0], [4.4, 4.7, 5.2]);
+    // 2. Right-front tall architectural studio strip — sweeps sharp graduated reflection across right steel panel & bezel
+    addStudioStrip(2.1, 10.2, [8.8, 4.0, 5.2], [0, 1.2, 0], [3.6, 3.9, 4.5]);
+    // 3. Left-rear rim strip — catches curved silver aluminum evaporator coil & left vertical metallic pillar
+    addStudioStrip(2.4, 9.6, [-9.0, 4.4, -3.4], [0, 1.2, 0], [4.0, 4.5, 5.4]);
+    // 4. Subtle warm-amber low horizon kicker for realistic dimensional depth on metallic edges
+    addStudioStrip(7.0, 1.2, [-1.8, 1.3, 9.0], [0, 1.1, 0], [0.85, 0.58, 0.36]);
+
+    const envTarget = pmremGenerator.fromScene(roomEnv, 0.035);
     scene.environment = envTarget.texture;
+    for (const extra of envExtras) {
+      extra.geo.dispose();
+      extra.mat.dispose();
+    }
     roomEnv.dispose();
     pmremGenerator.dispose();
 
@@ -353,49 +405,55 @@ export function HeatPumpViewport({
     };
     controls.addEventListener('start', onControlStart);
 
-    // --- Sculpted Dark-Studio Commercial Rim & Overhead-Grazing Rig (ZERO flat frontal wash!) ---
-    const hemiLight = new THREE.HemisphereLight(0x7c92b4, 0x08090d, 0.11);
+    // --- Sculpted Dark-Studio Commercial Rim, Dual Softbox Strips & Crisp Self-Shadowing Key Rig ---
+    const hemiLight = new THREE.HemisphereLight(0x849ec2, 0x050609, 0.12);
     scene.add(hemiLight);
 
-    // Overhead grazing key light (strictly above unit, NOT behind camera) carves top bevels & casts soft real shadow under feet
-    const keyLight = new THREE.DirectionalLight(0xeef3ff, 1.85);
-    keyLight.position.set(1.8, 6.4, 0.35);
+    // Elevated 3/4 overhead-right key light casts crisp directional self-shadows across louvers, recessed inham, badge & floor
+    const keyLight = new THREE.DirectionalLight(0xf3f7ff, 2.55);
+    keyLight.position.set(2.7, 5.1, 2.15);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(2048, 2048);
-    keyLight.shadow.radius = 4.5;
-    keyLight.shadow.camera.near = 2.0;
-    keyLight.shadow.camera.far = 12.5;
-    keyLight.shadow.camera.left = -2.6;
-    keyLight.shadow.camera.right = 2.6;
-    keyLight.shadow.camera.top = 2.6;
-    keyLight.shadow.camera.bottom = -2.2;
-    keyLight.shadow.bias = -0.00025;
-    keyLight.shadow.normalBias = 0.022;
+    keyLight.shadow.radius = 2.0;
+    keyLight.shadow.camera.near = 2.2;
+    keyLight.shadow.camera.far = 11.5;
+    keyLight.shadow.camera.left = -2.1;
+    keyLight.shadow.camera.right = 2.1;
+    keyLight.shadow.camera.top = 2.3;
+    keyLight.shadow.camera.bottom = -1.7;
+    keyLight.shadow.bias = -0.00012;
+    keyLight.shadow.normalBias = 0.009;
     scene.add(keyLight);
 
-    // Left-rear architectural rim carving the curved silver aluminum evaporator coil & left edge
-    const rimLight = new THREE.DirectionalLight(0xc4dbff, 2.45);
+    // Left-rear architectural rim carving the curved silver aluminum evaporator coil & left metallic edge
+    const rimLight = new THREE.DirectionalLight(0xc8dfff, 2.85);
     rimLight.position.set(-5.4, 2.4, -2.2);
     scene.add(rimLight);
 
-    // Right-rear edge kicker separating the matte-black right side panel off the obsidian background
-    const rightKickerLight = new THREE.DirectionalLight(0xdce9ff, 1.75);
-    rightKickerLight.position.set(5.0, 2.2, -2.0);
+    // Right-rear metallic kicker sweeping highlights along the right steel panel
+    const rightKickerLight = new THREE.DirectionalLight(0xe2eeff, 2.25);
+    rightKickerLight.position.set(5.0, 2.3, -1.8);
     scene.add(rightKickerLight);
 
-    // Frontal fill kept strictly at 0 for black finishes so the front never washes out into grey
+    // Frontal fill kept strictly at 0 for black finishes so shadows stay deep and sculptural
     const frontFillLight = new THREE.DirectionalLight(0xeef3fc, 0.0);
     frontFillLight.position.set(-1.6, 1.8, 4.8);
     scene.add(frontFillLight);
 
-    // Overhead studio softbox pointing straight down (creates authentic top bevel sheen without front glare)
+    // Dual Studio Softboxes (overhead linear softbox + right-front vertical strip) for authentic metallic sheen
     let softboxLight: THREE.RectAreaLight | null = null;
+    let sideStripLight: THREE.RectAreaLight | null = null;
     if (!isSoftwareGl) {
       RectAreaLightUniformsLib.init();
-      softboxLight = new THREE.RectAreaLight(0xeef4ff, 0.9, 5.2, 1.1);
-      softboxLight.position.set(0.0, 4.3, -0.15);
-      softboxLight.lookAt(0, HP_DIMS.cabinetCenterY, -0.15);
+      softboxLight = new THREE.RectAreaLight(0xf2f6ff, 2.15, 5.4, 1.15);
+      softboxLight.position.set(0.25, 4.2, 0.35);
+      softboxLight.lookAt(0, HP_DIMS.cabinetCenterY, 0.0);
       scene.add(softboxLight);
+
+      sideStripLight = new THREE.RectAreaLight(0xe2eeff, 1.75, 1.05, 3.6);
+      sideStripLight.position.set(3.85, 1.95, 1.85);
+      sideStripLight.lookAt(0.2, HP_DIMS.cabinetCenterY, 0.1);
+      scene.add(sideStripLight);
     }
 
     // --- Procedural Textures & Seamless Dark Architectural Slate Floor ---
@@ -408,10 +466,12 @@ export function HeatPumpViewport({
     floorGeo.rotateX(-Math.PI / 2);
     stageGeos.push(floorGeo);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x0a0d13,
-      roughness: 0.72,
-      metalness: 0.05,
-      envMapIntensity: 0.14,
+      color: 0xffffff,
+      map: textures.studioFloorColorMap,
+      roughnessMap: textures.studioFloorRoughnessMap,
+      roughness: 0.78,
+      metalness: 0.06,
+      envMapIntensity: 0.22,
     });
     stageMats.push(floorMat);
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
@@ -433,7 +493,7 @@ export function HeatPumpViewport({
     });
     stageMats.push(shadowCatcherMat);
     const shadowCatcherMesh = new THREE.Mesh(shadowCatcherGeo, shadowCatcherMat);
-    shadowCatcherMesh.position.y = 0.001;
+    shadowCatcherMesh.position.y = 0.002;
     shadowCatcherMesh.receiveShadow = true;
     shadowCatcherMesh.renderOrder = 1;
     scene.add(shadowCatcherMesh);
@@ -487,6 +547,7 @@ export function HeatPumpViewport({
       rightKickerLight,
       frontFillLight,
       softboxLight,
+      sideStripLight,
       shadowCatcherMat,
       shadowCatcherMesh,
       setWarmLightScale: windSystem.setWarmLightScale,
@@ -654,6 +715,7 @@ export function HeatPumpViewport({
       for (const g of stageGeos) g.dispose();
       for (const m of stageMats) m.dispose();
       if (softboxLight) scene.remove(softboxLight);
+      if (sideStripLight) scene.remove(sideStripLight);
 
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {

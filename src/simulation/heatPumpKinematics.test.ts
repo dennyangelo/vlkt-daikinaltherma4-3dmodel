@@ -71,23 +71,24 @@ test('fan airflow curves project strictly forward out of the circular fan apertu
   }
 });
 
-test('default Altherma 4 finish stays true deep matte black with grazing studio lighting (zero front wash)', () => {
+test('default Altherma 4 finish pairs metallic gunmetal-iron outer frame with deep black front grille', () => {
   const def = computeCabinetFinishPalette(CABINET_COLOR_PRESETS[0].hex);
-  const silver = computeCabinetFinishPalette('#888f9b');
+  const silver = computeCabinetFinishPalette('#8b93a0');
 
   assert.equal(def.isLight, false);
-  assert.ok(computeColorLuminance(def.casingHex) < 0.07, 'default cabinet casing must be truly deep black');
-  assert.ok(computeColorLuminance(def.frameLipHex) < 0.07, 'default front bezel frame must be truly deep black');
-  assert.ok(def.envMapIntensity <= 0.15, 'matte black casing keeps ultra-low envMapIntensity so reflections never wash it grey');
-  assert.equal(def.clearcoat, 0, 'matte black avoids clearcoat glare');
-  assert.equal(def.grilleHex, '#050608', 'front horizontal louver grille stays pitch matte black');
+  const casingLum = computeColorLuminance(def.casingHex);
+  assert.ok(casingLum > 0.2 && casingLum < 0.38, `default outer frame must be metallic gunmetal-iron grey, got lum=${casingLum.toFixed(3)}`);
+  assert.ok(def.metalness >= 0.7, 'outer frame uses authentic metallic iron/steel reflectance');
+  assert.ok(def.envMapIntensity >= 1.1, 'outer frame reflects high-contrast dark studio strips');
+  assert.ok(def.clearcoat > 0.2, 'outer frame catches subtle specular bevel glints');
+  assert.ok(computeColorLuminance(def.grilleHex) < 0.05, 'front horizontal louver grille stays strictly deep black');
 
-  const darkRig = computeStudioLightingForCabinet(CABINET_COLOR_PRESETS[0].hex);
+  const defaultRig = computeStudioLightingForCabinet(CABINET_COLOR_PRESETS[0].hex);
   const lightRig = computeStudioLightingForCabinet(silver.casingHex);
-  assert.equal(darkRig.frontFillIntensity, 0, 'black finish must have zero frontal camera-side fill light');
-  assert.ok(darkRig.keyPos[2] <= 0.5, 'key light must graze overhead/side rather than flooding straight from front');
-  assert.ok(darkRig.hemiIntensity <= 0.15, 'low ambient preserves rich velvet blacks');
-  assert.ok(lightRig.keyIntensity < darkRig.keyIntensity);
+  assert.equal(defaultRig.frontFillIntensity, 0, 'default iron/black finish must have zero frontal camera-side fill light');
+  assert.ok(defaultRig.keyPos[1] >= 4.5 && defaultRig.keyPos[2] <= 2.5, 'key light sits at elevated 3/4 overhead-right studio angle for crisp self-shadows');
+  assert.ok(defaultRig.hemiIntensity <= 0.18, 'controlled ambient preserves deep front grille contrast');
+  assert.ok(lightRig.keyIntensity < defaultRig.keyIntensity);
 });
 
 test('custom grille logo placement stays safely within front louver frame and scales cleanly', () => {
