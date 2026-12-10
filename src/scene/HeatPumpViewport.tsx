@@ -13,12 +13,18 @@ import {
   HeatPumpControlTarget,
   HP_DIMS,
   LogoTransform,
+  SideStickerTransform,
   stepHeatPumpSimulation,
   StudioLightSettings,
 } from '../simulation/heatPumpKinematics';
 import { createFanOrangeWindSystem } from './fanWindSystem';
 import { buildDaikinAltherma4Model, HeatPumpModelHandle } from './heatPumpModel';
-import { createCustomLogoTexture } from './logoTexture';
+import {
+  createCustomLogoTexture,
+  LoadedStickerSource,
+  loadSideStickerSource,
+  renderVinylStickerTexture,
+} from './logoTexture';
 import { createProceduralTextures } from './textures';
 
 export interface HeatPumpViewportProps {
@@ -29,8 +35,11 @@ export interface HeatPumpViewportProps {
   studioLight: StudioLightSettings;
   logoFile: File | null;
   logoTransform: LogoTransform;
+  sideStickerFile: File | null;
+  sideStickerTransform: SideStickerTransform;
   onLiveRpmChange?: (rpm: number) => void;
   onLogoStatusChange?: (status: 'default' | 'loaded' | 'error') => void;
+  onSideStickerStatusChange?: (status: 'none' | 'loaded' | 'error') => void;
   onCinemaShotChange?: (shotId: CinematicShotId | null) => void;
   onUserOrbitStart?: () => void;
 }
@@ -110,6 +119,11 @@ const CAMERA_PRESETS: Record<
     pos: [-4.55, 1.48, 2.25],
     target: [-0.1, CENTER_Y, 0.45],
   },
+  // Clean right-side showcase framing the stamped right compressor panel, lower cover plate & sticker zone above it
+  right: {
+    pos: [4.25, 1.4, 1.15],
+    target: [1.18, CENTER_Y, -0.06],
+  },
   // Intimate close-up on the circular rotating 3-blade fan, horizontal grille & brushed DAIKIN badge
   fan: {
     pos: [-1.42, 1.24, 2.85],
@@ -140,8 +154,11 @@ export function HeatPumpViewport({
   studioLight,
   logoFile,
   logoTransform,
+  sideStickerFile,
+  sideStickerTransform,
   onLiveRpmChange,
   onLogoStatusChange,
+  onSideStickerStatusChange,
   onCinemaShotChange,
   onUserOrbitStart,
 }: HeatPumpViewportProps) {
@@ -149,11 +166,14 @@ export function HeatPumpViewport({
   const controlTargetRef = useRef<HeatPumpControlTarget>(controlTarget);
   const onLiveRpmChangeRef = useRef(onLiveRpmChange);
   const onLogoStatusChangeRef = useRef(onLogoStatusChange);
+  const onSideStickerStatusChangeRef = useRef(onSideStickerStatusChange);
   const onCinemaShotChangeRef = useRef(onCinemaShotChange);
   const onUserOrbitStartRef = useRef(onUserOrbitStart);
   const cabinetColorRef = useRef<string>(cabinetColor);
   const studioLightRef = useRef<StudioLightSettings>(studioLight);
   const logoTransformRef = useRef<LogoTransform>(logoTransform);
+  const sideStickerTransformRef = useRef<SideStickerTransform>(sideStickerTransform);
+  const sideStickerSourceRef = useRef<LoadedStickerSource | null>(null);
   const cameraPresetRef = useRef<CameraPreset>(cameraPreset);
   const idleActiveRef = useRef<boolean>(cameraPreset === 'idle');
   const cinemaActiveRef = useRef<boolean>(cameraPreset === 'cinema');
@@ -170,11 +190,13 @@ export function HeatPumpViewport({
   controlTargetRef.current = controlTarget;
   onLiveRpmChangeRef.current = onLiveRpmChange;
   onLogoStatusChangeRef.current = onLogoStatusChange;
+  onSideStickerStatusChangeRef.current = onSideStickerStatusChange;
   onCinemaShotChangeRef.current = onCinemaShotChange;
   onUserOrbitStartRef.current = onUserOrbitStart;
   cabinetColorRef.current = cabinetColor;
   studioLightRef.current = studioLight;
   logoTransformRef.current = logoTransform;
+  sideStickerTransformRef.current = sideStickerTransform;
   cameraPresetRef.current = cameraPreset;
 
   // Apply user-imported custom logo onto the front grille nameplate plaque without remounting WebGL
@@ -213,6 +235,61 @@ export function HeatPumpViewport({
   useEffect(() => {
     modelRef.current?.setLogoTransform(logoTransform);
   }, [logoTransform]);
+
+  // Decode user-imported right-side sticker image once and apply rounded laminated vinyl decal
+  useEffect(() => {
+    const model = modelRef.current;
+    if (!model) return;
+
+    if (!sideStickerFile) {
+      sideStickerSourceRef.current = null;
+      model.setSideSticker(null);
+      onSideStickerStatusChangeRef.current?.('none');
+      return;
+    }
+
+    let cancelled = false;
+    loadSideStickerSource(sideStickerFile)
+      .then((source) => {
+        if (cancelled) return;
+        sideStickerSourceRef.current = source;
+        const tex = renderVinylStickerTexture(
+          source.image,
+          maxAnisoRef.current,
+          sideStickerTransformRef.current.cornerRadiusPct,
+        );
+        modelRef.current?.setSideSticker(tex, source.bounds);
+        onSideStickerStatusChangeRef.current?.('loaded');
+      })
+      .catch(() => {
+        if (!cancelled) {
+          sideStickerSourceRef.current = null;
+          onSideStickerStatusChangeRef.current?.('error');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sideStickerFile]);
+
+  // Instant live re-render when the user adjusts rounded corners (cornerRadiusPct)
+  useEffect(() => {
+    const source = sideStickerSourceRef.current;
+    const model = modelRef.current;
+    if (!source || !model) return;
+    const tex = renderVinylStickerTexture(
+      source.image,
+      maxAnisoRef.current,
+      sideStickerTransform.cornerRadiusPct,
+    );
+    model.setSideSticker(tex, source.bounds);
+  }, [sideStickerTransform.cornerRadiusPct]);
+
+  // Live right-side sticker position, size & vinyl finish sheen updates
+  useEffect(() => {
+    modelRef.current?.setSideStickerTransform(sideStickerTransform);
+  }, [sideStickerTransform]);
 
   // Live cabinet finish, light intensity & shadow strength updates without remounting WebGL
   useEffect(() => {
@@ -506,6 +583,7 @@ export function HeatPumpViewport({
     const hpModel = buildDaikinAltherma4Model(textures);
     hpModel.setFinishColor(cabinetColorRef.current);
     hpModel.setLogoTransform(logoTransformRef.current);
+    hpModel.setSideStickerTransform(sideStickerTransformRef.current);
     modelRef.current = hpModel;
     heroAnchor.add(hpModel.root);
 

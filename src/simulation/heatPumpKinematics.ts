@@ -1,6 +1,6 @@
 export type FanSpeedPreset = 'laag' | 'normaal' | 'turbo';
 export type AirflowVisibilityPreset = 'subtiel' | 'normaal' | 'sterk';
-export type CameraPreset = 'cinema' | 'idle' | 'hero' | 'front' | 'side' | 'fan';
+export type CameraPreset = 'cinema' | 'idle' | 'hero' | 'front' | 'side' | 'right' | 'fan';
 
 export interface HeatPumpControlTarget {
   isRunning: boolean;
@@ -48,11 +48,36 @@ export interface BadgePlacement {
   height: number;
 }
 
+export type VinylFinishPreset = 'mat' | 'satijn' | 'glans';
+
+export interface SideStickerTransform extends LogoTransform {
+  /** Corner rounding percentage (0 = sharp square corners .. 50 = full pill/circle) */
+  cornerRadiusPct: number;
+  /** Physical laminated vinyl surface sheen preset */
+  vinylFinish: VinylFinishPreset;
+}
+
+export interface SideStickerPlacement {
+  z: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** Default top-center placement tucked cleanly into row 2 of the top brick band (matching reference photo) */
 export const DEFAULT_LOGO_TRANSFORM: LogoTransform = {
   xPct: 49.6,
   yPct: 95.8,
   scale: 1.0,
+};
+
+/** Default right-side vinyl sticker placement: centered & fitted directly above the lower-right cover plate */
+export const DEFAULT_SIDE_STICKER_TRANSFORM: SideStickerTransform = {
+  xPct: 50,
+  yPct: 35,
+  scale: 1.0,
+  cornerRadiusPct: 12,
+  vinylFinish: 'satijn',
 };
 
 export interface StudioLightSettings {
@@ -352,6 +377,51 @@ export function computeGrilleBadgePlacement(
 }
 
 /**
+ * Computes exact (z, y, width, height) for a user-uploaded vinyl sticker mounted cleanly on the
+ * right stamped sheet-metal panel STRICTLY ABOVE the compact lower-right service valve cover plate
+ * (z in [-0.405 .. +0.295], y in [0.695 .. 2.115]), allowing generous downward travel while staying cleanly clear.
+ */
+export function computeSideStickerPlacement(
+  baseBounds: BadgeBounds,
+  transform: LogoTransform,
+): SideStickerPlacement {
+  const safeScale = clamp(transform.scale, 0.35, 1.85);
+  // Open stamped right panel zone strictly above servicePlateMesh (top ~0.684) & inside rightMainMesh Z seams
+  const panelFrontZ = HP_DIMS.depth / 2 - 0.175; // +0.295 (clear of front vertical seam at +0.319)
+  const panelRearZ = -HP_DIMS.depth / 2 + 0.065; // -0.405 (clear of rear vertical seam at -0.432)
+  const panelSpanZ = panelFrontZ - panelRearZ; // 0.70
+
+  const zoneBotY = HP_DIMS.cabinetBottomY + 0.505; // 0.695 (cleanly clears compact service cover top ~0.684)
+  const zoneTopY = HP_DIMS.cabinetBottomY + HP_DIMS.height - 0.095; // 2.115 (clear of top cap)
+  const zoneSpanY = zoneTopY - zoneBotY; // 1.42
+
+  const maxAllowedW = panelSpanZ - 0.03;
+  const maxAllowedH = zoneSpanY - 0.04;
+  const rawW = baseBounds.width * safeScale;
+  const rawH = baseBounds.height * safeScale;
+  // Preserve exact uploaded aspect ratio even when scaled up against the panel boundary!
+  const fitRatio = Math.min(1, maxAllowedW / Math.max(0.001, rawW), maxAllowedH / Math.max(0.001, rawH));
+  const width = Math.max(0.08, rawW * fitRatio);
+  const height = Math.max(0.06, rawH * fitRatio);
+
+  // Looking at the right side from +X, left-to-right runs from +Z (front) toward -Z (rear)
+  const maxZ = panelFrontZ - width / 2 - 0.015;
+  const minZ = panelRearZ + width / 2 + 0.015;
+  const minY = zoneBotY + height / 2 + 0.005;
+  const maxY = zoneTopY - height / 2 - 0.015;
+
+  const tx = clamp(transform.xPct, 0, 100) / 100;
+  const ty = clamp(transform.yPct, 0, 100) / 100;
+
+  return {
+    z: maxZ - tx * Math.max(0, maxZ - minZ),
+    y: minY + ty * Math.max(0, maxY - minY),
+    width,
+    height,
+  };
+}
+
+/**
  * Computes angular velocity (rad/s) for the axial fan propeller.
  */
 export function computeFanAngularVelocity(
@@ -420,14 +490,15 @@ export interface IdleCameraPose {
 
 export type CinematicShotId =
   | 'low-hero'
+  | 'coil-sweep'
   | 'fan-macro'
   | 'inham-parallax'
-  | 'front-catalog'
+  | 'right-sticker'
   | 'right-architect'
-  | 'coil-sweep';
+  | 'front-catalog';
 
 export interface CinematicFrame {
-  shotIndex: 0 | 1 | 2 | 3 | 4 | 5;
+  shotIndex: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   shotId: CinematicShotId;
   shotProgress: number;
   position: Vec3Tuple;
@@ -437,7 +508,7 @@ export interface CinematicFrame {
   cutFadeBlack: number;
 }
 
-export const CINEMA_LOOP_DURATION_SEC = 48;
+export const CINEMA_LOOP_DURATION_SEC = 56;
 
 interface CinemaKeyframe {
   pos: Vec3Tuple;
@@ -459,14 +530,15 @@ function catmullRomScalar(p0: number, p1: number, p2: number, p3: number, t: num
 }
 
 /**
- * Film-grade 48-second commercial cinematography reel (6 seamlessly connected architectural shots):
+ * Film-grade 56-second commercial cinematography reel (7 seamlessly connected architectural shots):
  * Flows along a natural studio motion-control arc with zero rushed cross-pans:
  *   0: Low-angle heroic front-left establishing shot ->
  *   1: Sweeping left-flank curved brushed-aluminum evaporator coil reveal ->
  *   2: Dramatic telephoto push-in onto recessed square fan bay, 3-notched rotor hub & DAIKIN badge ->
  *   3: Low oblique parallax glide across louver planes showcasing the 4cm stepped square inham & shadows ->
- *   4: Elevated front-right 3/4 metallic showcase (clean multi-panel right side & stamped top cap) ->
- *   5: Symmetrical architectural wide front pull-back looping seamlessly back to shot 0.
+ *   4: Dedicated right-side beauty pass showcasing the stamped right steel panel, cover plate & vinyl sticker ->
+ *   5: Elevated front-right 3/4 metallic pull-out catching the top cap & front-right bevel ->
+ *   6: Symmetrical architectural wide front pull-back looping seamlessly back to shot 0.
  */
 export function computeCinematicSequenceFrame(elapsedSec: number): CinematicFrame {
   const safeT =
@@ -499,21 +571,28 @@ export function computeCinematicSequenceFrame(elapsedSec: number): CinematicFram
     },
     // 3: Low oblique parallax glide across the louver planes showing the stepped 3D square inham & crisp shadows
     {
-      pos: { x: 0.55, y: 1.08, z: 3.12 },
-      target: { x: -0.16, y: centerY + 0.04, z: 0.38 },
-      fov: 29.8,
+      pos: { x: 1.15, y: 1.12, z: 3.25 },
+      target: { x: -0.08, y: centerY + 0.02, z: 0.36 },
+      fov: 30.0,
       rollRad: 0.002,
     },
-    // 4: Elevated front-right 3/4 metallic showcase (clean multi-panel right compressor side & stamped top cap)
+    // 4: Dedicated right-side commercial hero pass showcasing stamped right panel, cover plate & vinyl sticker clearly
     {
-      pos: { x: 3.05, y: 1.82, z: 3.95 },
-      target: { x: 0.1, y: centerY - 0.02, z: 0.14 },
-      fov: 31.8,
+      pos: { x: 4.35, y: 1.42, z: 1.22 },
+      target: { x: 0.98, y: centerY + 0.02, z: -0.05 },
+      fov: 30.2,
+      rollRad: 0.004,
+    },
+    // 5: Elevated front-right 3/4 metallic pull-out connecting right-side sticker pass back to front elevation
+    {
+      pos: { x: 3.25, y: 1.78, z: 3.85 },
+      target: { x: 0.14, y: centerY - 0.02, z: 0.14 },
+      fov: 32.2,
       rollRad: 0.006,
     },
-    // 5: Architectural front elevation pull-back (catalog symmetry & warm airflow cone)
+    // 6: Architectural front elevation pull-back (catalog symmetry & warm airflow cone)
     {
-      pos: { x: 0.16, y: 1.44, z: 5.08 },
+      pos: { x: 0.12, y: 1.44, z: 5.1 },
       target: { x: 0.0, y: centerY, z: 0.22 },
       fov: 34.2,
       rollRad: 0.002,
@@ -524,8 +603,8 @@ export function computeCinematicSequenceFrame(elapsedSec: number): CinematicFram
   const scaled = normalized * count;
   const segIdx = Math.floor(scaled) % count;
   const rawU = scaled - Math.floor(scaled);
-  // Subtle filmic pace modulation (lingers slightly at keyframe hero holds, glides smoothly through transitions)
-  const u = rawU - (0.075 * Math.sin(rawU * Math.PI * 2)) / (Math.PI * 2);
+  // Subtle filmic pace modulation (lingers gently at hero keyframes, including the right-side sticker reveal!)
+  const u = rawU - (0.085 * Math.sin(rawU * Math.PI * 2)) / (Math.PI * 2);
 
   const k0 = keyframes[(segIdx - 1 + count) % count];
   const k1 = keyframes[segIdx];
@@ -538,7 +617,7 @@ export function computeCinematicSequenceFrame(elapsedSec: number): CinematicFram
   const position: Vec3Tuple = {
     x: catmullRomScalar(k0.pos.x, k1.pos.x, k2.pos.x, k3.pos.x, u) + breathX,
     y: Math.max(0.78, catmullRomScalar(k0.pos.y, k1.pos.y, k2.pos.y, k3.pos.y, u) + breathY),
-    z: Math.max(2.58, catmullRomScalar(k0.pos.z, k1.pos.z, k2.pos.z, k3.pos.z, u)),
+    z: Math.max(0.85, catmullRomScalar(k0.pos.z, k1.pos.z, k2.pos.z, k3.pos.z, u)),
   };
 
   const target: Vec3Tuple = {
@@ -555,12 +634,13 @@ export function computeCinematicSequenceFrame(elapsedSec: number): CinematicFram
     'coil-sweep',
     'fan-macro',
     'inham-parallax',
+    'right-sticker',
     'right-architect',
     'front-catalog',
   ];
 
   return {
-    shotIndex: segIdx as 0 | 1 | 2 | 3 | 4 | 5,
+    shotIndex: segIdx as 0 | 1 | 2 | 3 | 4 | 5 | 6,
     shotId: shotIds[segIdx],
     shotProgress: rawU,
     position,

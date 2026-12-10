@@ -7,9 +7,11 @@ import {
   CameraPreset,
   CinematicShotId,
   DEFAULT_LOGO_TRANSFORM,
+  DEFAULT_SIDE_STICKER_TRANSFORM,
   DEFAULT_STUDIO_LIGHT_SETTINGS,
   FanSpeedPreset,
   LogoTransform,
+  SideStickerTransform,
   StudioLightSettings,
 } from './simulation/heatPumpKinematics';
 
@@ -29,6 +31,11 @@ export default function App() {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoStatus, setLogoStatus] = useState<'default' | 'loaded' | 'error'>('default');
   const [logoTransform, setLogoTransform] = useState<LogoTransform>({ ...DEFAULT_LOGO_TRANSFORM });
+  const [sideStickerFile, setSideStickerFile] = useState<File | null>(null);
+  const [sideStickerStatus, setSideStickerStatus] = useState<'none' | 'loaded' | 'error'>('none');
+  const [sideStickerTransform, setSideStickerTransform] = useState<SideStickerTransform>({
+    ...DEFAULT_SIDE_STICKER_TRANSFORM,
+  });
 
   const handleToggleRunning = useCallback(() => {
     setIsRunning((prev) => !prev);
@@ -50,7 +57,19 @@ export default function App() {
     }
   }, []);
 
-  // Keyboard shortcuts: Space = start/stop fan, H = toggle Clean shot UI, C = Cinema, 0 = Idle, 1-4 = camera views
+  const handleSideStickerFileSelect = useCallback((file: File | null) => {
+    setSideStickerFile(file);
+    if (!file) {
+      setSideStickerStatus('none');
+    } else {
+      // Start centered and cleanly fitted with rounded cast-vinyl defaults, and swing camera to right-side view
+      setSideStickerTransform({ ...DEFAULT_SIDE_STICKER_TRANSFORM });
+      setCameraPreset('right');
+      setCameraPresetSeq((seq) => seq + 1);
+    }
+  }, []);
+
+  // Keyboard shortcuts: Space = start/stop fan, H = toggle Clean shot UI, C = Cinema, 0 = Idle, 1-5 = camera views
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -74,6 +93,8 @@ export default function App() {
       } else if (e.key === '3') {
         handleCameraPresetChange('side');
       } else if (e.key === '4') {
+        handleCameraPresetChange('right');
+      } else if (e.key === '5') {
         handleCameraPresetChange('fan');
       }
     };
@@ -106,6 +127,7 @@ export default function App() {
       data-cinema-shot={cinemaShot ?? 'none'}
       data-cabinet-color={cabinetColor}
       data-logo-status={logoStatus}
+      data-side-sticker-status={sideStickerStatus}
       data-clean-shot={dockCollapsed ? 'true' : 'false'}
     >
       {/* Full-viewport 3D Three.js Scene */}
@@ -117,8 +139,11 @@ export default function App() {
         studioLight={studioLight}
         logoFile={logoFile}
         logoTransform={logoTransform}
+        sideStickerFile={sideStickerFile}
+        sideStickerTransform={sideStickerTransform}
         onLiveRpmChange={setLiveRpm}
         onLogoStatusChange={setLogoStatus}
+        onSideStickerStatusChange={setSideStickerStatus}
         onCinemaShotChange={setCinemaShot}
         onUserOrbitStart={handleUserOrbitStart}
       />
@@ -140,9 +165,9 @@ export default function App() {
           <span aria-hidden="true">·</span>
           <span className="font-mono-tabular">{liveRpm} RPM</span>
         </div>
-        {logoStatus === 'error' && (
+        {(logoStatus === 'error' || sideStickerStatus === 'error') && (
           <p className="mt-1.5 text-xs font-medium text-[#F87171]">
-            Logo kon niet worden geladen. Kies een PNG, SVG, JPG of WebP bestand.
+            Afbeelding kon niet worden geladen. Kies een PNG, SVG, JPG of WebP bestand.
           </p>
         )}
       </header>
@@ -158,6 +183,8 @@ export default function App() {
         studioLight={studioLight}
         logoName={logoFile?.name ?? null}
         logoTransform={logoTransform}
+        sideStickerName={sideStickerFile?.name ?? null}
+        sideStickerTransform={sideStickerTransform}
         onToggleRunning={handleToggleRunning}
         onFanSpeedChange={setFanSpeed}
         onAirflowLevelChange={setAirflowLevel}
@@ -166,6 +193,8 @@ export default function App() {
         onStudioLightChange={setStudioLight}
         onLogoFileSelect={handleLogoFileSelect}
         onLogoTransformChange={setLogoTransform}
+        onSideStickerFileSelect={handleSideStickerFileSelect}
+        onSideStickerTransformChange={setSideStickerTransform}
         onToggleDockCollapsed={() => setDockCollapsed((prev) => !prev)}
       />
     </main>

@@ -7,6 +7,7 @@ import {
   Power,
   RotateCcw,
   SlidersHorizontal,
+  Sticker,
   Sun,
   Tag,
   Video,
@@ -17,10 +18,13 @@ import {
   CABINET_COLOR_PRESETS,
   CameraPreset,
   DEFAULT_LOGO_TRANSFORM,
+  DEFAULT_SIDE_STICKER_TRANSFORM,
   DEFAULT_STUDIO_LIGHT_SETTINGS,
   FanSpeedPreset,
   LogoTransform,
+  SideStickerTransform,
   StudioLightSettings,
+  VinylFinishPreset,
 } from '../simulation/heatPumpKinematics';
 
 export interface ControlDockProps {
@@ -33,6 +37,8 @@ export interface ControlDockProps {
   studioLight: StudioLightSettings;
   logoName: string | null;
   logoTransform: LogoTransform;
+  sideStickerName: string | null;
+  sideStickerTransform: SideStickerTransform;
   onToggleRunning: () => void;
   onFanSpeedChange: (speed: FanSpeedPreset) => void;
   onAirflowLevelChange: (level: AirflowVisibilityPreset) => void;
@@ -41,6 +47,8 @@ export interface ControlDockProps {
   onStudioLightChange: (settings: StudioLightSettings) => void;
   onLogoFileSelect: (file: File | null) => void;
   onLogoTransformChange: (transform: LogoTransform) => void;
+  onSideStickerFileSelect: (file: File | null) => void;
+  onSideStickerTransformChange: (transform: SideStickerTransform) => void;
   onToggleDockCollapsed: () => void;
 }
 
@@ -61,8 +69,15 @@ const CAMERA_OPTIONS: { value: CameraPreset; label: string }[] = [
   { value: 'idle', label: 'Idle' },
   { value: 'hero', label: '3/4' },
   { value: 'front', label: 'Voor' },
-  { value: 'side', label: 'Zijkant' },
+  { value: 'side', label: 'Links' },
+  { value: 'right', label: 'Rechts' },
   { value: 'fan', label: 'Fan' },
+];
+
+const VINYL_FINISH_OPTIONS: { value: VinylFinishPreset; label: string }[] = [
+  { value: 'mat', label: 'Mat' },
+  { value: 'satijn', label: 'Satijn' },
+  { value: 'glans', label: 'Glans' },
 ];
 
 export function ControlDock({
@@ -75,6 +90,8 @@ export function ControlDock({
   studioLight,
   logoName,
   logoTransform,
+  sideStickerName,
+  sideStickerTransform,
   onToggleRunning,
   onFanSpeedChange,
   onAirflowLevelChange,
@@ -83,13 +100,19 @@ export function ControlDock({
   onStudioLightChange,
   onLogoFileSelect,
   onLogoTransformChange,
+  onSideStickerFileSelect,
+  onSideStickerTransformChange,
   onToggleDockCollapsed,
 }: ControlDockProps) {
   const logoInputRef = useRef<HTMLInputElement | null>(null);
-  const [activePopover, setActivePopover] = useState<'none' | 'color' | 'light' | 'logoPos'>('none');
+  const sideStickerInputRef = useRef<HTMLInputElement | null>(null);
+  const [activePopover, setActivePopover] = useState<
+    'none' | 'color' | 'light' | 'logoPos' | 'stickerPos'
+  >('none');
   const colorPanelOpen = activePopover === 'color';
   const lightPanelOpen = activePopover === 'light';
   const logoPosPanelOpen = activePopover === 'logoPos';
+  const stickerPosPanelOpen = activePopover === 'stickerPos';
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
@@ -99,10 +122,26 @@ export function ControlDock({
     e.target.value = '';
   };
 
+  const handleSideStickerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    if (file) {
+      onSideStickerFileSelect(file);
+      setActivePopover('stickerPos');
+    }
+    e.target.value = '';
+  };
+
   const isDefaultLogoPos =
     logoTransform.xPct === DEFAULT_LOGO_TRANSFORM.xPct &&
     logoTransform.yPct === DEFAULT_LOGO_TRANSFORM.yPct &&
     logoTransform.scale === DEFAULT_LOGO_TRANSFORM.scale;
+
+  const isDefaultStickerPos =
+    sideStickerTransform.xPct === DEFAULT_SIDE_STICKER_TRANSFORM.xPct &&
+    sideStickerTransform.yPct === DEFAULT_SIDE_STICKER_TRANSFORM.yPct &&
+    sideStickerTransform.scale === DEFAULT_SIDE_STICKER_TRANSFORM.scale &&
+    sideStickerTransform.cornerRadiusPct === DEFAULT_SIDE_STICKER_TRANSFORM.cornerRadiusPct &&
+    sideStickerTransform.vinylFinish === DEFAULT_SIDE_STICKER_TRANSFORM.vinylFinish;
 
   const isDefaultLight =
     Math.abs(studioLight.lightIntensity - DEFAULT_STUDIO_LIGHT_SETTINGS.lightIntensity) < 0.01 &&
@@ -397,6 +436,177 @@ export function ControlDock({
         </div>
       )}
 
+      {/* Collapsible Right-Side Vinyl Sticker Position, Size, Corner Radius & Sheen Popover */}
+      {!dockCollapsed && stickerPosPanelOpen && (
+        <div
+          id="hp-sticker-position-popover"
+          role="dialog"
+          aria-label="Vinyl sticker op rechterkant aanpassen"
+          className="pointer-events-auto mb-2 w-[min(370px,92vw)] rounded-2xl border border-white/12 bg-[#12161F]/98 p-3.5 shadow-[0_18px_48px_rgba(0,0,0,0.58)]"
+        >
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#F1F4F9]">Vinyl sticker rechterkant</span>
+            <div className="flex items-center gap-1.5">
+              {!isDefaultStickerPos && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSideStickerTransformChange({ ...DEFAULT_SIDE_STICKER_TRANSFORM })
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#1A1F2B] px-2 py-1 text-[11px] font-medium text-[#D5DCE8] hover:bg-[#252C3C]"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActivePopover('none')}
+                aria-label="Sluit sticker instellingen paneel"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#9AA3B5] hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between text-[11px] font-medium text-[#9AA3B5]">
+                <label htmlFor="hp-sticker-scale-slider">Grootte</label>
+                <span className="font-mono-tabular text-[#F1F4F9]">
+                  {Math.round(sideStickerTransform.scale * 100)}%
+                </span>
+              </div>
+              <input
+                id="hp-sticker-scale-slider"
+                type="range"
+                min={35}
+                max={185}
+                step={5}
+                value={Math.round(sideStickerTransform.scale * 100)}
+                onChange={(e) =>
+                  onSideStickerTransformChange({
+                    ...sideStickerTransform,
+                    scale: Number(e.target.value) / 100,
+                  })
+                }
+                className="ac-slider w-full"
+                aria-label="Sticker grootte op rechterkant"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between text-[11px] font-medium text-[#9AA3B5]">
+                <label htmlFor="hp-sticker-radius-slider">Hoekradius (ronde hoeken)</label>
+                <span className="font-mono-tabular text-[#F1F4F9]">
+                  {Math.round(sideStickerTransform.cornerRadiusPct)}%
+                </span>
+              </div>
+              <input
+                id="hp-sticker-radius-slider"
+                type="range"
+                min={0}
+                max={50}
+                step={1}
+                value={Math.round(sideStickerTransform.cornerRadiusPct)}
+                onChange={(e) =>
+                  onSideStickerTransformChange({
+                    ...sideStickerTransform,
+                    cornerRadiusPct: Number(e.target.value),
+                  })
+                }
+                className="ac-slider w-full"
+                aria-label="Sticker hoekradius"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-[#9AA3B5]">Vinyl effect</span>
+              <div
+                role="group"
+                aria-label="Vinyl afwerking van sticker"
+                className="flex items-center gap-1"
+              >
+                {VINYL_FINISH_OPTIONS.map((opt) => {
+                  const active = sideStickerTransform.vinylFinish === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        onSideStickerTransformChange({
+                          ...sideStickerTransform,
+                          vinylFinish: opt.value,
+                        })
+                      }
+                      aria-pressed={active}
+                      className={`flex-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+                        active
+                          ? 'border-[#F97316] bg-[#F97316]/16 text-[#FDBA74]'
+                          : 'border-white/10 bg-[#1A1F2B] text-[#B2BACB] hover:bg-[#232A39] hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between text-[11px] font-medium text-[#9AA3B5]">
+                <label htmlFor="hp-sticker-x-slider">Horizontaal (voor ↔ achter)</label>
+                <span className="font-mono-tabular text-[#F1F4F9]">
+                  {Math.round(sideStickerTransform.xPct)}%
+                </span>
+              </div>
+              <input
+                id="hp-sticker-x-slider"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={sideStickerTransform.xPct}
+                onChange={(e) =>
+                  onSideStickerTransformChange({
+                    ...sideStickerTransform,
+                    xPct: Number(e.target.value),
+                  })
+                }
+                className="ac-slider w-full"
+                aria-label="Sticker horizontale positie op rechterkant"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between text-[11px] font-medium text-[#9AA3B5]">
+                <label htmlFor="hp-sticker-y-slider">Verticaal (boven klepje ↔ bovenrand)</label>
+                <span className="font-mono-tabular text-[#F1F4F9]">
+                  {Math.round(sideStickerTransform.yPct)}%
+                </span>
+              </div>
+              <input
+                id="hp-sticker-y-slider"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={sideStickerTransform.yPct}
+                onChange={(e) =>
+                  onSideStickerTransformChange({
+                    ...sideStickerTransform,
+                    yPct: Number(e.target.value),
+                  })
+                }
+                className="ac-slider w-full"
+                aria-label="Sticker verticale positie op rechterkant"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Collapse / Expand toggle tab for spotless Clean shot studio framing */}
       <button
         type="button"
@@ -638,6 +848,73 @@ export function ControlDock({
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
+            )}
+          </div>
+
+          {/* 7. Custom Sticker Upload + Position/Size Controls on Right Panel Above Lower Service Cover */}
+          <div className="flex items-center gap-1 shrink-0">
+            <input
+              ref={sideStickerInputRef}
+              id="hp-side-sticker-file-input"
+              type="file"
+              accept="image/*"
+              onChange={handleSideStickerChange}
+              className="sr-only"
+              aria-label="Sticker kiezen voor rechterkant boven klepje"
+            />
+            <button
+              type="button"
+              onClick={() => sideStickerInputRef.current?.click()}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#F97316] whitespace-nowrap shrink-0 ${
+                sideStickerName
+                  ? 'border-[#F97316]/50 bg-[#F97316]/16 text-[#FDBA74] hover:bg-[#F97316]/24'
+                  : 'border-white/12 bg-[#1A1F2B] text-[#DCE2EE] hover:bg-[#242B3B]'
+              }`}
+              title={
+                sideStickerName
+                  ? `Sticker rechterkant: ${sideStickerName}`
+                  : 'Sticker op rechterkant boven het klepje plakken'
+              }
+            >
+              <Sticker className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="max-w-[76px] truncate">
+                {sideStickerName ? sideStickerName : 'Sticker'}
+              </span>
+            </button>
+            {sideStickerName && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActivePopover((prev) => (prev === 'stickerPos' ? 'none' : 'stickerPos'))
+                  }
+                  aria-expanded={stickerPosPanelOpen}
+                  aria-controls="hp-sticker-position-popover"
+                  aria-label="Sticker positie en grootte aanpassen"
+                  title="Sticker positie & grootte aanpassen"
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#F97316] shrink-0 ${
+                    stickerPosPanelOpen || !isDefaultStickerPos
+                      ? 'border-[#F97316]/55 bg-[#F97316]/16 text-[#FDBA74]'
+                      : 'border-white/12 bg-[#1A1F2B] text-[#A8B1C4] hover:bg-[#242B3B] hover:text-white'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSideStickerFileSelect(null);
+                    if (activePopover === 'stickerPos') {
+                      setActivePopover('none');
+                    }
+                  }}
+                  aria-label="Verwijder sticker van rechterkant"
+                  title="Verwijder sticker van rechterkant"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-[#1A1F2B] text-[#A8B1C4] transition-colors hover:bg-[#242B3B] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#F97316] shrink-0"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </>
             )}
           </div>
         </div>

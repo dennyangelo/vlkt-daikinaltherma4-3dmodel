@@ -4,9 +4,13 @@ import {
   CABINET_COLOR_PRESETS,
   computeCabinetFinishPalette,
   computeGrilleBadgePlacement,
+  computeSideStickerPlacement,
   DEFAULT_LOGO_TRANSFORM,
+  DEFAULT_SIDE_STICKER_TRANSFORM,
   HP_DIMS,
   LogoTransform,
+  SideStickerTransform,
+  VinylFinishPreset,
 } from '../simulation/heatPumpKinematics';
 import { ProceduralTextureSet } from './textures';
 
@@ -16,6 +20,8 @@ export interface HeatPumpModelHandle {
   setFinishColor: (hexColor: string) => void;
   setLogo: (texture: THREE.Texture | null, bounds?: BadgeBounds) => void;
   setLogoTransform: (transform: LogoTransform) => void;
+  setSideSticker: (texture: THREE.Texture | null, bounds?: BadgeBounds) => void;
+  setSideStickerTransform: (transform: SideStickerTransform) => void;
   dispose: () => void;
 }
 
@@ -693,7 +699,7 @@ export function buildDaikinAltherma4Model(textures: ProceduralTextureSet): HeatP
   // 2E. Authentic Lower-Right Stamped Service Valve Cover Plate + Subtle Side Panel Screws (photo 1!)
   const servicePlateShape = new THREE.Shape();
   const spW = 0.44;
-  const spH = 0.62;
+  const spH = 0.42;
   const spR = 0.016;
   servicePlateShape.moveTo(-spW / 2 + spR, -spH / 2);
   servicePlateShape.lineTo(spW / 2 - spR, -spH / 2);
@@ -716,8 +722,8 @@ export function buildDaikinAltherma4Model(textures: ProceduralTextureSet): HeatP
   );
   servicePlateGeo.rotateY(Math.PI / 2);
   const servicePlateMesh = new THREE.Mesh(servicePlateGeo, frameLipMat);
-  // Positioned strictly proud of rightMainMesh (x = rightOuterX + 0.001) with zero coplanar overlap
-  servicePlateMesh.position.set(rightOuterX + 0.001, baseY + 0.44, -0.14);
+  // Positioned strictly proud of rightMainMesh (x = rightOuterX + 0.001) at authentic bottom-right height (top ~0.684)
+  servicePlateMesh.position.set(rightOuterX + 0.001, baseY + 0.28, -0.14);
   servicePlateMesh.castShadow = true;
   servicePlateMesh.receiveShadow = true;
   root.add(servicePlateMesh);
@@ -725,7 +731,7 @@ export function buildDaikinAltherma4Model(textures: ProceduralTextureSet): HeatP
   // Subtle recessed dark border shadow lip behind service valve plate
   const serviceGasketGeo = trackGeo(new THREE.BoxGeometry(0.003, spH + 0.012, spW + 0.012));
   const serviceGasketMesh = new THREE.Mesh(serviceGasketGeo, cavityDarkMat);
-  serviceGasketMesh.position.set(rightOuterX + 0.0002, baseY + 0.44, -0.14);
+  serviceGasketMesh.position.set(rightOuterX + 0.0002, baseY + 0.28, -0.14);
   root.add(serviceGasketMesh);
 
   // Authentic small dark-steel fasteners along right panel perimeter & service cover (visible in photo 1)
@@ -736,10 +742,10 @@ export function buildDaikinAltherma4Model(textures: ProceduralTextureSet): HeatP
     [baseY + 0.024, frontZ - 0.085],
     [baseY + 0.024, -D / 2 + 0.05],
     [topY - 0.024, -D / 2 + 0.05],
-    [baseY + 0.72, -0.33],
-    [baseY + 0.72, 0.05],
-    [baseY + 0.16, -0.33],
-    [baseY + 0.16, 0.05],
+    [baseY + 0.455, -0.33],
+    [baseY + 0.455, 0.05],
+    [baseY + 0.105, -0.33],
+    [baseY + 0.105, 0.05],
   ];
   const sideScrews = new THREE.InstancedMesh(sideScrewGeo, screwHeadMat, sideScrewCoords.length);
   const sideDummy = new THREE.Object3D();
@@ -1407,13 +1413,78 @@ export function buildDaikinAltherma4Model(textures: ProceduralTextureSet): HeatP
   badgeFaceMesh.receiveShadow = true;
   badgeGroup.add(badgeFaceMesh);
 
+  // 6G. Physical Cast-Vinyl Laminated Outdoor Decal on Right Stamped Sheet-Metal Panel ABOVE Lower-Right Cover Plate
+  //     (calibrated albedo 0xd9dee6 prevents blown-out white CG glow; metal micro-bump telegraphs softly through vinyl;
+  //      clearcoat & satin roughness catch real studio softbox sweeps; depthWrite:false blends soft contact-shadow edges!)
+  const sideStickerMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd9dee6,
+      transparent: true,
+      alphaTest: 0.004,
+      depthWrite: false,
+      metalness: 0.03,
+      roughness: 0.34,
+      roughnessMap: textures.powderCoatRoughnessMap,
+      bumpMap: textures.powderCoatBump,
+      bumpScale: 0.0005,
+      clearcoat: 0.62,
+      clearcoatRoughness: 0.2,
+      specularIntensity: 0.8,
+      envMapIntensity: 0.88,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  const sideStickerGeo = trackGeo(new THREE.PlaneGeometry(1, 1));
+  const sideStickerMesh = new THREE.Mesh(sideStickerGeo, sideStickerMat);
+  sideStickerMesh.name = 'RightSidePanelSticker';
+  // rotation.y = +PI/2 maps local +Z -> +X (outward normal) and local +X -> -Z (left-to-right when viewing right side!)
+  sideStickerMesh.rotation.y = Math.PI / 2;
+  sideStickerMesh.receiveShadow = true;
+  sideStickerMesh.renderOrder = 2;
+  sideStickerMesh.visible = false;
+  root.add(sideStickerMesh);
+
+  const applyVinylFinishMaterial = (finish: VinylFinishPreset) => {
+    if (finish === 'mat') {
+      sideStickerMat.roughness = 0.62;
+      sideStickerMat.clearcoat = 0.14;
+      sideStickerMat.clearcoatRoughness = 0.44;
+      sideStickerMat.specularIntensity = 0.42;
+      sideStickerMat.envMapIntensity = 0.48;
+      sideStickerMat.color.setHex(0xd4dae2);
+    } else if (finish === 'glans') {
+      sideStickerMat.roughness = 0.18;
+      sideStickerMat.clearcoat = 0.96;
+      sideStickerMat.clearcoatRoughness = 0.08;
+      sideStickerMat.specularIntensity = 0.96;
+      sideStickerMat.envMapIntensity = 1.15;
+      sideStickerMat.color.setHex(0xdde2ea);
+    } else {
+      // 'satijn' laminated outdoor cast vinyl (balanced realistic studio sheen)
+      sideStickerMat.roughness = 0.34;
+      sideStickerMat.clearcoat = 0.62;
+      sideStickerMat.clearcoatRoughness = 0.2;
+      sideStickerMat.specularIntensity = 0.8;
+      sideStickerMat.envMapIntensity = 0.88;
+      sideStickerMat.color.setHex(0xd9dee6);
+    }
+    sideStickerMat.needsUpdate = true;
+  };
+
   // ============================================================================
-  // Dynamic State Updates: Cabinet Finish, Custom Logo & Fan Rotation
+  // Dynamic State Updates: Cabinet Finish, Custom Front Logo, Right-Side Sticker & Fan Rotation
   // ============================================================================
   const defaultBadgeBounds: BadgeBounds = { width: 0.19, height: 0.049 };
   let activeCustomLogoTexture: THREE.Texture | null = null;
   let currentLogoBaseBounds: BadgeBounds = { ...defaultBadgeBounds };
   let currentLogoTransform: LogoTransform = { ...DEFAULT_LOGO_TRANSFORM };
+
+  const defaultSideStickerBounds: BadgeBounds = { width: 0.54, height: 0.42 };
+  let activeSideStickerTexture: THREE.Texture | null = null;
+  let currentSideStickerBaseBounds: BadgeBounds = { ...defaultSideStickerBounds };
+  let currentSideStickerTransform: SideStickerTransform = { ...DEFAULT_SIDE_STICKER_TRANSFORM };
 
   const applyBadgePlacement = () => {
     const p = computeGrilleBadgePlacement(currentLogoBaseBounds, currentLogoTransform);
@@ -1422,6 +1493,15 @@ export function buildDaikinAltherma4Model(textures: ProceduralTextureSet): HeatP
     badgeFaceMesh.scale.set(p.width, p.height, 1);
   };
   applyBadgePlacement();
+
+  const applySideStickerPlacement = () => {
+    const p = computeSideStickerPlacement(currentSideStickerBaseBounds, currentSideStickerTransform);
+    // Seated cleanly 2.0mm proud of rightMainMesh outer face (x = rightOuterX) so zero Z-fighting
+    sideStickerMesh.position.set(rightOuterX + 0.002, p.y, p.z);
+    sideStickerMesh.scale.set(p.width, p.height, 1);
+    applyVinylFinishMaterial(currentSideStickerTransform.vinylFinish);
+  };
+  applySideStickerPlacement();
 
   const setLogo = (texture: THREE.Texture | null, bounds?: BadgeBounds) => {
     if (activeCustomLogoTexture && activeCustomLogoTexture !== texture) {
@@ -1452,6 +1532,31 @@ export function buildDaikinAltherma4Model(textures: ProceduralTextureSet): HeatP
   const setLogoTransform = (transform: LogoTransform) => {
     currentLogoTransform = { ...transform };
     applyBadgePlacement();
+  };
+
+  const setSideSticker = (texture: THREE.Texture | null, bounds?: BadgeBounds) => {
+    if (activeSideStickerTexture && activeSideStickerTexture !== texture) {
+      activeSideStickerTexture.dispose();
+    }
+    activeSideStickerTexture = texture;
+
+    if (!texture || !bounds) {
+      sideStickerMat.map = null;
+      sideStickerMat.needsUpdate = true;
+      sideStickerMesh.visible = false;
+      return;
+    }
+
+    currentSideStickerBaseBounds = { ...bounds };
+    sideStickerMat.map = texture;
+    sideStickerMat.needsUpdate = true;
+    sideStickerMesh.visible = true;
+    applySideStickerPlacement();
+  };
+
+  const setSideStickerTransform = (transform: SideStickerTransform) => {
+    currentSideStickerTransform = { ...transform };
+    applySideStickerPlacement();
   };
 
   const setFinishColor = (hexColor: string) => {
@@ -1488,6 +1593,10 @@ export function buildDaikinAltherma4Model(textures: ProceduralTextureSet): HeatP
       activeCustomLogoTexture.dispose();
       activeCustomLogoTexture = null;
     }
+    if (activeSideStickerTexture) {
+      activeSideStickerTexture.dispose();
+      activeSideStickerTexture = null;
+    }
     cavityGlowTex.dispose();
     for (const g of geometries) g.dispose();
     for (const m of materials) m.dispose();
@@ -1499,6 +1608,8 @@ export function buildDaikinAltherma4Model(textures: ProceduralTextureSet): HeatP
     setFinishColor,
     setLogo,
     setLogoTransform,
+    setSideSticker,
+    setSideStickerTransform,
     dispose,
   };
 }
